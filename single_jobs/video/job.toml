@@ -1,0 +1,80 @@
+[defaults]
+subtitle_mode = "auto"
+transcriber = "openai_transcribe_diarize"
+translator = "openai_chat"
+source_language = "zh"
+target_language = "en"
+overwrite = false
+skip_translation = false
+stop_after_stage = "complete"
+translate_mode = "whole_file"
+translate_fallback_to_chunked = true
+translate_resume_chunked = true
+audio_sample_rate = 16000
+audio_channels = 1
+translate_batch_size = 40
+render_dubbed_video = true
+render_hard_subtitle_video = true
+render_soft_subtitle_video = true
+overlay_subtitles = true
+mask_mode = "black_bar"
+mask_bottom_ratio = 0.18
+mask_opacity = 1
+subtitle_font_name = "Arial"
+subtitle_font_size = 20
+subtitle_margin_v = 24
+subtitle_alignment = 2
+video_codec = "libx264"
+video_crf = 18
+video_preset = "medium"
+output_container = "mp4"
+soft_subtitle_container = "mp4"
+audio_mix_mode = "tts_only"
+original_audio_volume = 0
+dubbed_audio_codec = "aac"
+audio_output_sample_rate = 48000
+tts_provider = "openai_speech"
+tts_model = "gpt-4o-mini-tts"
+tts_voice = "shimmer"
+tts_voice_profile = "soothing_female"
+tts_instructions = ""
+tts_response_format = "wav"
+tts_gain = 1
+tts_timing_mode = "fit"
+tts_max_speed = 1.35
+tts_merge_gap = 0.18
+tts_max_chunk_duration = 8
+tts_max_chunk_chars = 180
+auto_skip_music_only = false
+music_probe_seconds = 20
+music_probe_offset_ratio = 0.18
+music_skip_copy_root = ""
+music_skip_relative_to = "F:\\videos\\douyin"
+music_skip_subfolder_name = "无需处理"
+output_root = "F:\\Codex_Project\\Video Subtitle Pipeline\\video_output\\single_review\\video"
+ffmpeg_bin = "ffmpeg"
+ffprobe_bin = "ffprobe"
+voice_reference_platform = "none"
+voice_reference_name = ""
+voice_reference_id = ""
+voice_reference_note = ""
+
+[defaults.whisperx]
+bin = "whisperx"
+model = "large-v3"
+device = "cuda"
+compute_type = "float16"
+extra_args = []
+
+[defaults.openai]
+api_key_env = "OPENAI_API_KEY"
+base_url = "https://api.openai.com/v1"
+model = "gpt-4o-mini"
+transcription_model = "gpt-4o-transcribe-diarize"
+
+[[jobs]]
+id = "20260427_212742_video"
+input_path = "F:/Codex_Project/Video_Subtitle_Pipeline/web_uploads/20260427_212742_video.mp4"
+
+
+

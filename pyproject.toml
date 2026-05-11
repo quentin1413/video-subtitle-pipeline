@@ -1,0 +1,23 @@
+[project]
+name = "video-subtitle-pipeline"
+version = "0.1.0"
+description = "Batch subtitle extraction and processing pipeline for video localization."
+requires-python = ">=3.11"
+readme = "README.md"
+authors = [
+  { name = "OpenAI Codex" }
+]
+dependencies = []
+
+[project.scripts]
+subtitle-pipeline = "subtitle_pipeline.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Video Subtitle Pipeline</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="hero">
+        <div class="hero-badge">Local Browser Console</div>
+        <h1>批量视频字幕、配音与输出控制台</h1>
+        <p class="hero-copy">
+          面向抖音等下载视频的本地处理台。先保存 API key，再选择视频目录，生成批处理任务，然后一键输出配音、硬字幕和软字幕。
+        </p>
+        <div class="hero-grid">
+          <div class="hero-card">
+            <span>01</span>
+            <strong>选目录</strong>
+            <p>批量扫描一个文件夹里的视频文件。</p>
+          </div>
+          <div class="hero-card">
+            <span>02</span>
+            <strong>设策略</strong>
+            <p>配置遮盖方式、英文配音和字幕输出形态。</p>
+          </div>
+          <div class="hero-card">
+            <span>03</span>
+            <strong>跑批处理</strong>
+            <p>逐条输出硬字幕 MP4、软字幕 MP4 和英文配音版。</p>
+          </div>
+        </div>
+        <section class="guide">
+          <h2>你可以先这样用</h2>
+          <ol>
+            <li>在右侧填 `OpenAI API Key` 并保存到项目。</li>
+            <li>选择一个装有视频的文件夹。</li>
+            <li>点击“生成 Manifest”。</li>
+            <li>确认参数后点击“开始批处理”。</li>
+          </ol>
+        </section>
+
+        <section class="hero-faq">
+          <h2>这是什么形态</h2>
+          <div class="faq-card">
+            <strong>现在是本地网页端</strong>
+            <p>界面在浏览器里打开，但处理仍然在这台 Windows 电脑本地完成，适合先把批量流程跑稳。</p>
+          </div>
+          <div class="faq-card">
+            <strong>后续可以变成分享链接</strong>
+            <p>如果要把网址直接发给别人用，需要把后端、FFmpeg 和任务队列部署到云端或局域网服务器上。</p>
+          </div>
+        </section>
+      </aside>
+
+      <main class="panel">
+        <section class="status-bar">
+          <div class="status-chip" id="ffmpeg-status">FFmpeg: checking</div>
+          <div class="status-chip" id="ffprobe-status">FFprobe: checking</div>
+          <div class="status-chip" id="api-status">API Key: checking</div>
+          <div class="status-chip" id="run-status">Queue: idle</div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>项目密钥</h2>
+            <p>保存在 `F:\Codex_Project\Video_Subtitle_Pipeline\.env.local`，CLI 和网页端都会自动读取。</p>
+          </div>
+          <div class="field-row">
+            <label for="apiKey">OpenAI API Key</label>
+            <input id="apiKey" type="password" placeholder="sk-..." />
+            <button id="saveApiKeyBtn" class="accent">保存到项目</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>处理模式</h2>
+            <p>视频类型复杂时，建议先在单视频审核模式里确认效果，再切回批量处理。</p>
+          </div>
+          <div class="grid two">
+            <label>
+              当前模式
+              <select id="processingMode">
+                <option value="single_review" selected>单视频审核模式</option>
+                <option value="batch">批量处理模式</option>
+              </select>
+            </label>
+            <div class="step-hint">
+              <strong>推荐路径</strong>
+              <p>先上传一个样片，预览源视频并试字幕、翻译、配音策略。确认效果后，再把同风格视频按批量方式跑。</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="batchSection" class="card">
+          <div class="card-head">
+            <h2>批量输入与输出</h2>
+            <p>支持本地磁盘、映射盘和局域网共享路径。这里的输出目录只是默认建议值，你可以改成任何自定义成品目录。批量导入后，勾选的视频会进入“已处理视频”目录，未勾选的视频会直接复制到“未处理视频”目录。</p>
+          </div>
+          <div class="grid two">
+            <label>
+              视频目录
+              <input id="inputDir" type="text" value="F:\videos\douyin" />
+            </label>
+            <label>
+              Manifest 路径
+              <input id="manifestPath" type="text" value="F:\Codex_Project\Video_Subtitle_Pipeline\batch_jobs.toml" />
+            </label>
+            <label>
+              输出目录路径或目录名
+              <input id="outputRoot" type="text" value="output" />
+            </label>
+            <label>
+              已处理视频子目录名
+              <input id="processedOutputSubfolder" type="text" value="已处理视频" />
+            </label>
+            <label>
+              未处理视频子目录名
+              <input id="skippedOutputSubfolder" type="text" value="未处理视频" />
+            </label>
+            <label class="toggle">
+              <input id="recursiveScan" type="checkbox" />
+              <span>递归扫描子目录</span>
+            </label>
+            <label class="toggle">
+              <input id="autoSkipMusicOnly" type="checkbox" />
+              <span>自动跳过纯音乐 / 歌曲类视频</span>
+            </label>
+            <label>
+              无需处理复制目标根目录
+              <input id="musicSkipCopyRoot" type="text" value="" placeholder="例如：\\192.168.1.3\x9产品资料库\TK矩阵推广成片\抖音热门搬运内容成片" />
+            </label>
+            <label>
+              路径镜像基准目录
+              <input id="musicSkipRelativeTo" type="text" value="" placeholder="留空时默认使用上面的“视频目录”作为相对路径基准" />
+            </label>
+            <label>
+              跳过分类子目录名
+              <input id="musicSkipSubfolderName" type="text" value="无需处理" />
+            </label>
+            <label>
+              翻译方式
+              <select id="translateMode">
+                <option value="whole_file" selected>整份字幕文件一次性翻译</option>
+                <option value="chunked">按字幕条数分块翻译</option>
+              </select>
+            </label>
+            <label>
+              分块模式下每次翻译的字幕条数
+              <input id="translateBatchSize" type="number" min="1" step="1" value="40" />
+            </label>
+          </div>
+          <p class="helper-copy">
+            默认推荐“整份字幕文件一次性翻译”，这样一个视频会直接产出一份完整英文字幕文件。如果整份翻译失败，当前版本会自动回退到分块翻译。
+          </p>
+          <p class="helper-copy">
+            这里不是“每次处理多少个视频”，而是“每次送给翻译模型多少条字幕片段”。你可以填 1、2、5、17，任何正整数都可以。分块模式下也会继续处理完整个视频，不会只翻前 20 条就停止。
+          </p>
+          <p class="helper-copy">
+            局域网路径也能直接处理，例如 `Z:\team_videos\account_a`、`\\nas01\video_team\account_a`，或者 `file://nas01/video_team/account_a/` 这种链接形式，不需要你先手工下载到本地。
+          </p>
+          <p class="helper-copy">
+            如果你要把“无需处理”的视频自动复制到 `抖音热门搬运内容成片`，推荐把“视频目录”设成共同源根目录，例如 `\\192.168.1.3\x9产品资料库\TK矩阵推广成片\抖音搬运未处理内容`，再勾选“递归扫描子目录”。这样复制时会自动保留 `0427中国文化元素收集\0427+轻文化&轻传统` 这类相对路径层级。
+          </p>
+          <p class="helper-copy">
+            “自动跳过纯音乐 / 歌曲类视频”默认关闭，因为它会额外调用一次音频采样识别并消耗 API 额度。只有你明确想让系统帮你初筛时，再手动打开它。
+          </p>
+          <p class="helper-copy">
+            纯音乐 / 歌曲类自动跳过是“保守判断”：只有明显像无旁白内容的视频才会复制进“无需处理”；不确定的仍然会继续正常处理，避免误跳过。
+          </p>
+          <p class="helper-copy">
+            当前这套跳过检测主要看“内嵌字幕流 + 音频采样转写”，还不会 OCR 检查画面里的烧录字幕。所以如果视频没有旁白，但画面上有大量中文字幕，暂时仍建议人工抽查这一类。现在更推荐的方式是：先扫描视频，在下方列表里人工勾选“要处理”的条目，其余条目会直接进入“未处理视频”目录。
+          </p>
+          <div class="directory-note">
+            <strong>输出结构示例</strong>
+            <code>成品目录\已处理视频\0427+轻文化&轻传统\foo.mp4</code>
+          </div>
+          <p class="helper-copy">
+            现在批量模式会把最终硬字幕成片直接放进“已处理视频”目录下和源目录同名的文件夹里；未勾选的视频会直接复制到“未处理视频”目录；中间字幕、配音和日志文件会收进“已处理视频”目录下的 `_jobs` 工作目录，避免成品目录太乱。
+          </p>
+          <div class="output-preview-card top-gap">
+            <div class="card-head compact">
+              <h3>输出结构预览</h3>
+              <p>生成 Manifest 前，先确认“已处理视频 / 未处理视频”两类目录会怎么落地，中间文件会落到哪个 `_jobs` 工作目录。</p>
+            </div>
+            <div id="batchOutputPreview" class="output-preview-box">
+              <div class="empty-state">扫描并勾选批量视频后，这里会预览已处理视频路径、未处理视频复制路径和工作目录。</div>
+            </div>
+          </div>
+          <div class="button-row top-gap">
+            <button id="scanBatchBtn" class="accent">扫描并加载批量视频</button>
+            <button id="applySelectedToCheckedBtn" class="ghost">把当前设置应用到所有已勾选视频</button>
+          </div>
+          <div class="single-review-grid top-gap">
+            <div class="preview-card">
+              <strong>批量视频预览</strong>
+              <video id="batchPreview" controls preload="metadata"></video>
+            </div>
+            <div class="inspect-card">
+              <strong>当前批量视频</strong>
+              <div id="batchInspectInfo" class="inspect-output">扫描视频目录后，这里会显示当前选中视频的信息。点击下方任意视频卡片即可预览，并让下面的参数面板切到该视频的个性化设置。</div>
+            </div>
+          </div>
+          <div id="batchQuickSettingsCard" class="voice-source-card top-gap">
+            <div class="card-head compact">
+              <h3>当前视频快捷设置</h3>
+              <p>点一条视频卡片后，优先在这里快速改它自己的常用配音参数，不用再滚很长一段。</p>
+            </div>
+            <p id="batchQuickScopeHint" class="helper-copy compact-helper">先扫描并点选一个批量视频，这里才会绑定到那条视频。</p>
+            <div class="grid three top-gap">
+              <label>
+                快捷预设
+                <select id="batchQuickPreset"></select>
+              </label>
+              <label class="toggle">
+                <input id="batchQuickRenderDubbed" type="checkbox" />
+                <span>生成英文配音</span>
+              </label>
+              <label>
+                英配音量
+                <input id="batchQuickTtsGain" type="number" min="0.50" max="3.00" step="0.05" value="2.50" />
+              </label>
+              <label>
+                TTS 提供方
+                <select id="batchQuickTtsProvider"></select>
+              </label>
+              <label>
+                默认音色
+                <select id="batchQuickTtsVoice"></select>
+              </label>
+              <label>
+                默认风格
+                <select id="batchQuickTtsProfile"></select>
+              </label>
+              <label>
+                问答模式
+                <select id="batchQuickQaMode"></select>
+              </label>
+              <label>
+                提问音色
+                <select id="batchQuickQuestionVoice"></select>
+              </label>
+              <label>
+                回答音色
+                <select id="batchQuickAnswerVoice"></select>
+              </label>
+            </div>
+            <div id="batchQuickVoicePreviewBar" class="local-voice-preview-bar compact" style="display:none;">
+              <button type="button" class="inline-preview-btn" id="batchQuickPreviewPlayBtn" title="试听当前选中的音色">▶</button>
+              <span id="batchQuickPreviewLabel" class="preview-label">选中音色试听</span>
+              <audio id="batchQuickPreviewPlayer" preload="none"></audio>
+              <button type="button" class="inline-preview-btn stop" id="batchQuickPreviewStopBtn" title="停止试听" style="display:none;">■</button>
+            </div>
+            <p class="helper-copy">
+              这里改的是"当前选中视频"的个性化设置。需要批量复制时，再点上面的"把当前设置应用到所有已勾选视频"。
+            </p>
+          </div>
+          <div id="batchVideoList" class="batch-video-list top-gap">
+            <div class="empty-state">先点“扫描并加载批量视频”，这里才会显示可勾选、可预览、可逐条设置的视频列表。勾选表示“进入处理目录”，不勾选表示“直接复制到未处理目录”。</div>
+          </div>
+        </section>
+
+        <section id="singleSection" class="card">
+          <div class="card-head">
+            <h2>单视频审核区</h2>
+            <p>先从网页上传一个源视频，预览后再手动决定字幕提取、翻译、配音和音轨保留策略。单视频输出目录同样可以自定义，成品目录默认只放最终硬字幕视频。</p>
+          </div>
+          <div class="grid two">
+            <label>
+              选择本地视频文件
+              <input id="singleVideoFile" type="file" accept="video/mp4,video/quicktime,video/x-matroska,video/webm,video/*" />
+            </label>
+            <label>
+              已上传视频路径
+              <input id="uploadedVideoPath" type="text" placeholder="上传成功后会显示在这里" readonly />
+            </label>
+            <label>
+              单视频 Manifest 路径
+              <input id="singleManifestPath" type="text" value="F:\Codex_Project\Video_Subtitle_Pipeline\single_jobs\review_job.toml" />
+            </label>
+            <label>
+              单视频输出目录
+              <input id="singleOutputRoot" type="text" value="F:\Codex_Project\Video_Subtitle_Pipeline\video_output\single_review" />
+            </label>
+          </div>
+          <div class="button-row">
+            <button id="uploadSingleBtn" class="accent">上传到审核区</button>
+            <button id="inspectSingleBtn" class="ghost">检查源视频信息</button>
+          </div>
+          <div class="single-review-grid">
+            <div class="preview-card">
+              <strong>源视频预览</strong>
+              <video id="singlePreview" controls preload="metadata"></video>
+            </div>
+            <div class="inspect-card">
+              <strong>源视频检查</strong>
+              <div id="singleInspectInfo" class="inspect-output">上传或选择一个视频后，这里会显示时长、音轨，以及“可提取的内嵌字幕流”信息。注意：画面里看得见中文字幕，不等于文件里一定有可提取字幕流。</div>
+            </div>
+          </div>
+          <p class="helper-copy">
+            这里的预览只用于人工审核和选策略。真正处理时会使用上传到 `F:\Codex_Project\Video_Subtitle_Pipeline\web_uploads` 的那份视频。
+          </p>
+          <div class="output-preview-card top-gap">
+            <div class="card-head compact">
+              <h3>单视频输出预览</h3>
+              <p>这里会先预估当前样片的最终硬字幕路径，以及 `_jobs` 工作目录，避免真正跑完才发现输出位置不对。</p>
+            </div>
+            <div id="singleOutputPreview" class="output-preview-box">
+              <div class="empty-state">先选择或上传一个样片，这里才会显示最终成片路径预览。</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>字幕来源与处理停靠点</h2>
+            <p>可以手动指定字幕获取方式，也可以先只做中文字幕提取，确认后再继续翻译、配音和输出视频。</p>
+          </div>
+          <p id="settingsScopeHint" class="helper-copy">
+            当前参数会作用于单视频审核任务；切到批量模式后，若已选中某个视频，这些参数会只作用于那个视频。
+          </p>
+          <p class="helper-copy">
+            这里说的“提取字幕”是指提取视频文件里的内嵌字幕流；如果字幕是直接烧在画面里的，系统仍然可以通过“转写 + 硬字幕遮盖替换”的方式处理。
+          </p>
+          <div class="grid three">
+            <label>
+              字幕获取方式
+              <select id="subtitleMode">
+                <option value="auto" selected>自动：先提取内嵌字幕流，提取不到再转写</option>
+                <option value="extract">只提取内嵌字幕流（不处理画面烧录字幕）</option>
+                <option value="transcribe">直接语音转写</option>
+              </select>
+            </label>
+            <label class="toggle">
+              <input id="translateEnabled" type="checkbox" checked />
+              <span>翻译成目标语言</span>
+            </label>
+            <label>
+              处理到哪一步就停止
+              <select id="stopAfterStage">
+                <option value="complete" selected>完整处理</option>
+                <option value="source">只提取中文字幕</option>
+                <option value="translation">提取并翻译字幕</option>
+                <option value="dubbing">做到英文配音为止</option>
+              </select>
+            </label>
+            <div class="step-hint">
+              <strong>中间文件会保留</strong>
+              <p>每一步完成后都会把结果写入当前视频的输出目录，比如 `source.srt`、`source.json`、`en.srt`、`metadata.json`。如果取消“翻译成目标语言”，当前流程会停在源字幕提取阶段。</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>视频类型与输出预设</h2>
+            <p>先按视频氛围选预设，再决定是否继续微调下面的字幕和配音参数。</p>
+          </div>
+          <div class="grid two">
+            <label>
+              内容预设
+              <select id="processingPreset">
+                <option value="powerful_male">沉稳男声旁白 + 英文字幕</option>
+                <option value="soothing_female">治愈女声旁白 + 英文字幕</option>
+                <option value="fast_male">快节奏男声旁白 + 英文字幕</option>
+                <option value="fast_female">快节奏女声旁白 + 英文字幕</option>
+                <option value="dynamic_narrator">动态叙事旁白 + 英文字幕</option>
+                <option value="neutral_explainer">中性说明旁白 + 英文字幕</option>
+                <option value="subtitle_only_music">纯配乐 / 无旁白，仅输出英文字幕</option>
+                <option value="custom_manual" selected>手动自定义，不自动改下面参数</option>
+              </select>
+            </label>
+            <div class="step-hint">
+              <strong>推荐用法</strong>
+              <p>快节奏信息密集型短视频推荐"快节奏男声/女声"；舒缓氛围推荐"治愈女声"；纯音乐卡点视频选"仅输出英文字幕"。</p>
+            </div>
+          </div>
+          <p class="helper-copy">
+            预设会自动帮你切换是否生成英文配音、推荐音色、声音风格，以及原音轨保留策略。你仍然可以继续手动调整。快节奏类预设会使用更紧凑、更有能量的声音风格指令，让配音跟得上原视频的节奏。
+          </p>
+          <p class="helper-copy">
+            如果同一个文件夹里混有不同氛围的视频，建议先按“治愈女声 / 男声旁白 / 仅字幕”分成几批来跑，这样成片会更稳定。
+          </p>
+          <p class="helper-copy">
+            当前默认预设是"手动自定义"，你可以根据视频类型选择合适的预设，也可以直接手动调参数。
+          </p>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>字幕与遮盖策略</h2>
+            <p>当前默认针对抖音式底部字幕场景。先硬编码底部区域，后续再补自动检测。</p>
+          </div>
+          <div class="grid three">
+            <label>
+              源语言
+              <select id="sourceLang">
+                <option selected>zh</option>
+                <option>en</option>
+              </select>
+            </label>
+            <label>
+              目标语言
+              <select id="targetLang">
+                <option selected>en</option>
+                <option>zh</option>
+              </select>
+            </label>
+            <label>
+              遮盖模式
+              <select id="maskMode">
+                <option selected>black_bar</option>
+                <option>blur_band</option>
+                <option>none</option>
+              </select>
+            </label>
+            <label>
+              底部遮盖比例
+              <input id="maskBottomRatio" type="number" min="0.05" max="0.4" step="0.01" value="0.18" />
+            </label>
+            <label class="toggle">
+              <input id="overlaySubtitles" type="checkbox" checked />
+              <span>叠加英文字幕</span>
+            </label>
+            <label class="toggle">
+              <input id="overwrite" type="checkbox" />
+              <span>覆盖已有产物</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>英文配音与音轨</h2>
+            <p>这里完全由你手动决定是否生成英文配音，不依赖程序自动判断。只要开启英文配音，系统就会强制静音原视频音轨，避免中英音频混在一起。</p>
+          </div>
+          <div class="grid three">
+            <label>
+              TTS 提供方
+              <select id="ttsProvider">
+                <option value="openai_speech" selected>OpenAI TTS</option>
+                <option value="gptsovits_local_api">本地 GPT-SoVITS API</option>
+              </select>
+            </label>
+            <div class="step-hint">
+              <strong>本地克隆入口</strong>
+              <p>如果你已经把 GPT-SoVITS API 跑在 `127.0.0.1:9880`，切到这里后，下面的参考音路径和参考文本会直接用于本地配音。</p>
+            </div>
+          </div>
+          <details class="voice-source-card expand">
+            <summary>外部挑音入口（默认收起）</summary>
+            <div class="card-head compact top-gap">
+              <h3>外部挑音入口</h3>
+              <p>当前本地音色流程优先。需要时再展开这里，跳转到外部平台试听；选中满意的声音后，把名称和 voice ID 记回这里。</p>
+            </div>
+            <div class="voice-source-links">
+              <a class="link-card" href="https://elevenlabs.io/voice-library" target="_blank" rel="noreferrer">
+                <strong>打开 ElevenLabs Voice Library</strong>
+                <span>直接去官方 Voice Library 试听、筛选，并把满意音色的名称和 voice ID 记回这里。</span>
+              </a>
+              <a class="link-card" href="https://speech.microsoft.com/portal/voicegallery" target="_blank" rel="noreferrer">
+                <strong>打开 Microsoft Speech Studio Voice Gallery</strong>
+                <span>Edge / 微软系声音可以先在这里试听，再记录下 voice name。</span>
+              </a>
+            </div>
+            <div class="grid three top-gap">
+              <label>
+                外部候选平台
+                <select id="externalVoicePlatform">
+                  <option value="none" selected>暂不记录</option>
+                  <option value="elevenlabs">ElevenLabs</option>
+                  <option value="edge_tts">Edge / Microsoft Voice</option>
+                </select>
+              </label>
+              <label>
+                外部音色名称
+                <input id="externalVoiceName" type="text" placeholder="例如：Spuds Oxley / en-US-EmmaMultilingualNeural" />
+              </label>
+              <label>
+                外部音色 ID / Voice Name
+                <input id="externalVoiceId" type="text" placeholder="例如：JBFqnCBsd6RMkjVDRZzb" />
+              </label>
+            </div>
+            <label class="top-gap">
+              试听备注
+              <input id="externalVoiceNote" type="text" placeholder="例如：适合治愈女声、适合珠宝类、语速偏慢" />
+            </label>
+            <p class="helper-copy">
+              这一步先做“选型记录”，不会强制切换当前已接入的配音引擎。后续接入 ElevenLabs / Edge 后，就可以直接按这里记录的音色进行合成。
+            </p>
+          </details>
+          <div id="gptSovitsConfigCard" class="voice-source-card top-gap">
+            <div class="card-head compact">
+              <h3>GPT-SoVITS 本地参考音配置</h3>
+              <p>如果用本地 GPT-SoVITS，这里至少要填参考音频路径；问答双声线则可以分别给提问和回答配置不同参考音。</p>
+            </div>
+            <div class="step-hint">
+              <strong>本地音色库</strong>
+              <p id="localVoiceLibraryHint">程序会从 `F:\AI_Workspace\voices` 读取参考音。选中后会自动把路径带进表单；如果你补好了参考文本，还可以直接保存成可复用的本地音色资料。</p>
+            </div>
+            <div class="button-row top-gap">
+              <button id="refreshLocalVoicesBtn" type="button" class="ghost">刷新本地音色库</button>
+              <button id="saveDefaultLocalVoiceBtn" type="button" class="ghost">保存默认参考音资料</button>
+              <button id="saveQuestionLocalVoiceBtn" type="button" class="ghost">保存提问参考音资料</button>
+              <button id="saveAnswerLocalVoiceBtn" type="button" class="ghost">保存回答参考音资料</button>
+            </div>
+            <div class="grid three top-gap">
+              <label>
+                默认参考音色
+                <div class="select-with-preview">
+                  <select id="gptSovitsVoicePreset">
+                    <option value="">从本地音色库里选择</option>
+                  </select>
+                  <button type="button" class="inline-preview-btn" id="previewDefaultVoiceBtn" title="试听当前选中的默认参考音" disabled>▶</button>
+                </div>
+              </label>
+              <label>
+                提问参考音色
+                <div class="select-with-preview">
+                  <select id="qaQuestionVoicePreset">
+                    <option value="">跟随默认参考音</option>
+                  </select>
+                  <button type="button" class="inline-preview-btn" id="previewQuestionVoiceBtn" title="试听当前选中的提问参考音" disabled>▶</button>
+                </div>
+              </label>
+              <label>
+                回答参考音色
+                <div class="select-with-preview">
+                  <select id="qaAnswerVoicePreset">
+                    <option value="">跟随默认参考音</option>
+                  </select>
+                  <button type="button" class="inline-preview-btn" id="previewAnswerVoiceBtn" title="试听当前选中的回答参考音" disabled>▶</button>
+                </div>
+              </label>
+            </div>
+            <div id="localVoicePreviewBar" class="local-voice-preview-bar" style="display:none;">
+              <span id="localVoicePreviewLabel" class="preview-label">试听中…</span>
+              <audio id="localVoicePreviewPlayer" preload="none"></audio>
+              <button type="button" class="inline-preview-btn stop" id="stopLocalVoicePreviewBtn" title="停止试听">■</button>
+            </div>
+            <div class="grid three top-gap">
+              <label>
+                API 地址
+                <input id="gptSovitsApiUrl" type="text" value="http://127.0.0.1:9880/tts" />
+              </label>
+              <label>
+                默认参考音频路径
+                <input id="gptSovitsRefAudioPath" type="text" placeholder="例如：F:\voices\main.wav" />
+              </label>
+              <label>
+                参考音频语言
+                <select id="gptSovitsPromptLang">
+                  <option value="zh" selected>zh</option>
+                  <option value="en">en</option>
+                  <option value="ja">ja</option>
+                </select>
+              </label>
+              <label>
+                输出文本语言
+                <select id="gptSovitsTextLang">
+                  <option value="" selected>自动跟随目标语言</option>
+                  <option value="en">en</option>
+                  <option value="zh">zh</option>
+                  <option value="ja">ja</option>
+                </select>
+              </label>
+              <label>
+                语速因子
+                <input id="gptSovitsSpeedFactor" type="number" min="0.50" max="1.80" step="0.05" value="1.00" />
+              </label>
+              <label>
+                文本切分
+                <select id="gptSovitsTextSplitMethod">
+                  <option value="cut5" selected>cut5</option>
+                  <option value="cut4">cut4</option>
+                  <option value="cut3">cut3</option>
+                  <option value="cut2">cut2</option>
+                  <option value="cut1">cut1</option>
+                </select>
+              </label>
+            </div>
+            <label class="top-gap">
+              默认参考文本
+              <div class="input-with-action">
+                <input id="gptSovitsPromptText" type="text" placeholder="填写默认参考音频里实际说的那句话" />
+                <button type="button" class="action-btn" id="transcribeDefaultRefBtn" title="用 WhisperX 自动识别参考音频里的文字">自动转写</button>
+              </div>
+            </label>
+            <div class="grid two top-gap">
+              <label>
+                提问参考音频路径
+                <input id="qaQuestionRefAudioPath" type="text" placeholder="问答双声线里，提问角色单独使用的参考音频" />
+              </label>
+              <label>
+                回答参考音频路径
+                <input id="qaAnswerRefAudioPath" type="text" placeholder="问答双声线里，回答角色单独使用的参考音频" />
+              </label>
+              <label>
+                提问参考文本
+                <div class="input-with-action">
+                  <input id="qaQuestionPromptText" type="text" placeholder="提问参考音频里实际说的话" />
+                  <button type="button" class="action-btn" id="transcribeQuestionRefBtn" title="自动转写提问参考音频">转写</button>
+                </div>
+              </label>
+              <label>
+                回答参考文本
+                <div class="input-with-action">
+                  <input id="qaAnswerPromptText" type="text" placeholder="回答参考音频里实际说的话" />
+                  <button type="button" class="action-btn" id="transcribeAnswerRefBtn" title="自动转写回答参考音频">转写</button>
+                </div>
+              </label>
+            </div>
+            <div class="top-gap" style="display:flex;gap:8px;align-items:center;">
+              <button type="button" class="action-btn wide" id="batchTranscribeAllVoicesBtn">批量修正所有本地音色 prompt_text</button>
+              <label style="font-size:0.85rem;display:flex;align-items:center;gap:4px;">
+                <input type="checkbox" id="batchTranscribeOverwrite" /> 覆盖已有
+              </label>
+              <span id="batchTranscribeStatus" style="font-size:0.85rem;color:var(--muted);"></span>
+            </div>
+          </div>
+          <div class="grid three">
+            <label>
+              TTS 音色
+              <select id="ttsVoice">
+                <option value="cedar">cedar - 低沉电影感男声</option>
+                <option value="onyx">onyx - 厚重稳感男声</option>
+                <option value="marin">marin - 清晰中性讲述</option>
+                <option value="alloy">alloy - 通用平衡声线</option>
+                <option value="echo">echo - 冷静理性男声</option>
+                <option value="fable">fable - 更有故事感的讲述</option>
+                <option value="nova">nova - 明亮轻快女声</option>
+                <option value="shimmer" selected>shimmer - 治愈柔和女声</option>
+              </select>
+            </label>
+            <label>
+              声音风格
+              <select id="ttsProfile">
+                <option>cinematic_baritone</option>
+                <option>warm_narrator</option>
+                <option>neutral_explainer</option>
+                <option selected>soothing_female</option>
+                <option>fast_energetic</option>
+                <option>rapid_storyteller</option>
+                <option>crisp_professional</option>
+                <option>bright_female_fast</option>
+              </select>
+            </label>
+            <label>
+              时间对齐
+              <select id="ttsTimingMode">
+                <option selected>fit</option>
+                <option>insert</option>
+              </select>
+            </label>
+              <label>
+                英文配音音量
+                <input id="ttsGain" type="number" min="0.50" max="3.00" step="0.05" value="2.50" />
+              </label>
+            <label>
+              成片音频策略
+              <select id="audioMixMode">
+                <option value="tts_only" selected>只保留英文配音</option>
+                <option value="duck_original">压低保留原音氛围（旧混音模式）</option>
+                <option value="keep_original">仅字幕时保留原视频音频</option>
+                <option value="mute_original">仅字幕时静音原视频音频</option>
+              </select>
+            </label>
+            <label>
+              原音量（旧混音模式）
+              <input id="originalAudioVolume" type="number" min="0" max="1" step="0.01" value="0.12" />
+            </label>
+            <label class="toggle">
+              <input id="enableAudioSeparation" type="checkbox" />
+              <span>启用本地人声 / BGM 分离</span>
+            </label>
+            <label class="toggle">
+              <input id="keepSeparatedBgmForMix" type="checkbox" />
+              <span>保留分离后的原 BGM 回混</span>
+            </label>
+            <label class="toggle">
+              <input id="useSeparatedVocalAsReference" type="checkbox" />
+              <span>用分离人声作为 GPT-SoVITS 自动参考音</span>
+            </label>
+            <label>
+              分离后 BGM 音量
+              <input id="separatedBgmVolume" type="number" min="0.00" max="1.50" step="0.05" value="0.30" />
+            </label>
+              <div class="toggles-inline">
+                <label class="toggle">
+                  <input id="renderDubbed" type="checkbox" checked />
+                  <span>生成英文配音 MP4</span>
+                </label>
+                <label class="toggle">
+                  <input id="renderHard" type="checkbox" checked />
+                  <span>硬字幕 MP4</span>
+              </label>
+              <label class="toggle">
+                <input id="renderSoft" type="checkbox" />
+                <span>软字幕 MP4</span>
+              </label>
+            </div>
+            </div>
+          <p id="dubbingModeHint" class="helper-copy">
+            当前开启英文配音时，会只保留英文配音，原视频音轨会被完全静音。
+            </p>
+            <p class="helper-copy">
+              如果某条视频只有字幕、没有旁白，直接取消勾选“生成英文配音 MP4”即可。这样程序只会输出字幕视频，不会尝试把背景音乐当成人声去配音。
+            </p>
+            <p class="helper-copy">
+              “本地人声 / BGM 分离”默认关闭。只有你切到本地 GPT-SoVITS 并想保留原 BGM、或想从分离后的人声里自动提取参考音时，再打开它。
+            </p>
+          <div class="grid three top-gap">
+            <label>
+              问答双声线
+              <select id="qaDualVoiceMode">
+                <option value="auto" selected>自动检测后启用双声线</option>
+                <option value="off">关闭，始终单声线</option>
+              </select>
+            </label>
+            <label>
+              提问音色
+              <select id="qaQuestionVoice">
+                <option value="cedar">cedar - 低沉电影感男声</option>
+                <option value="onyx">onyx - 厚重稳感男声</option>
+                <option value="marin">marin - 清晰中性讲述</option>
+                <option value="alloy">alloy - 通用平衡声线</option>
+                <option value="echo">echo - 冷静理性男声</option>
+                <option value="fable">fable - 更有故事感的讲述</option>
+                <option value="nova">nova - 明亮轻快女声</option>
+                <option value="shimmer" selected>shimmer - 治愈柔和女声</option>
+              </select>
+            </label>
+            <label>
+              提问风格
+              <select id="qaQuestionProfile">
+                <option>cinematic_baritone</option>
+                <option>warm_narrator</option>
+                <option>neutral_explainer</option>
+                <option selected>soothing_female</option>
+                <option>fast_energetic</option>
+                <option>rapid_storyteller</option>
+                <option>crisp_professional</option>
+                <option>bright_female_fast</option>
+              </select>
+            </label>
+            <label>
+              回答音色
+              <select id="qaAnswerVoice">
+                <option value="cedar" selected>cedar - 低沉电影感男声</option>
+                <option value="onyx">onyx - 厚重稳感男声</option>
+                <option value="marin">marin - 清晰中性讲述</option>
+                <option value="alloy">alloy - 通用平衡声线</option>
+                <option value="echo">echo - 冷静理性男声</option>
+                <option value="fable">fable - 更有故事感的讲述</option>
+                <option value="nova">nova - 明亮轻快女声</option>
+                <option value="shimmer">shimmer - 治愈柔和女声</option>
+              </select>
+            </label>
+            <label>
+              回答风格
+              <select id="qaAnswerProfile">
+                <option selected>cinematic_baritone</option>
+                <option>warm_narrator</option>
+                <option>neutral_explainer</option>
+                <option>soothing_female</option>
+                <option>fast_energetic</option>
+                <option>rapid_storyteller</option>
+                <option>crisp_professional</option>
+                <option>bright_female_fast</option>
+              </select>
+            </label>
+            <label>
+              问答重叠处理
+              <select id="qaOverlapStrategy">
+                <option value="trim" selected>优先裁剪前一句，避免打架</option>
+                <option value="shift">顺延后一句开始时间</option>
+                <option value="none">不特殊处理</option>
+              </select>
+            </label>
+          </div>
+            <p class="helper-copy">
+              默认已经把英文配音音量抬高到 `2.50`。如果某条视频听起来还是偏小，可以继续把“英文配音音量”往上调到 `2.70 - 3.00` 再试。
+            </p>
+          <p class="helper-copy">
+            开启“自动检测后启用双声线”后，程序会尽量把短促的提问人归到“提问音色”，把主讲长段归到“回答音色”，并在轻微重叠时做裁剪或顺延，减少双声线互相打架。
+          </p>
+          <p class="helper-copy">
+            如果你希望“英文字幕真正盖住画面里的中文字幕”，必须保留“硬字幕 MP4”开启。软字幕轨本身不会修改画面像素，只是额外挂一条字幕轨。
+          </p>
+          <div id="voiceSampleCard" class="voice-sample-card top-gap">
+            <div class="card-head compact">
+              <h3>音色试听库</h3>
+              <p>首次生成会消耗一次 API，之后直接播放本地缓存，不会反复消耗 token。</p>
+            </div>
+            <div class="button-row">
+              <button id="generateCurrentVoiceSampleBtn" class="accent">生成当前音色试听</button>
+              <button id="generateAllVoiceSamplesBtn" class="ghost">生成全部音色试听</button>
+              <button id="refreshVoiceSamplesBtn" class="ghost">刷新试听列表</button>
+            </div>
+            <p class="helper-copy">
+              试听片段会缓存到 `F:\Codex_Project\Video_Subtitle_Pipeline\voice_samples`。同一个音色生成过一次后，网页以后直接播放本地文件。
+            </p>
+            <div class="single-review-grid top-gap">
+              <div class="preview-card">
+                <strong id="voiceSampleTitle">音色试听播放器</strong>
+                <audio id="voiceSamplePlayer" controls preload="none"></audio>
+              </div>
+              <div class="inspect-card">
+                <strong>试听说明</strong>
+                <div id="voiceSampleInfo" class="inspect-output">点击“生成当前音色试听”或“生成全部音色试听”后，这里会出现可直接播放的本地音频缓存。</div>
+              </div>
+            </div>
+            <div id="voiceSampleList" class="voice-sample-list top-gap">
+              <div class="empty-state">当前还没有本地音色试听缓存。</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card actions">
+          <div class="card-head">
+            <h2>执行区</h2>
+            <p id="actionModeHint">当前是单视频审核模式。每次改了预设或参数后，建议先重新生成当前任务，再开始处理。</p>
+          </div>
+          <div class="button-row">
+            <button id="generateManifestBtn" class="accent">生成当前任务</button>
+            <button id="runManifestBtn">开始处理当前任务</button>
+            <button id="stopRunBtn" class="warn">停止当前批处理</button>
+            <button id="rerunFailedBtn">仅重跑失败任务</button>
+            <button id="refreshStatusBtn" class="ghost">刷新状态</button>
+          </div>
+          <div id="resultBanner" class="result-banner"></div>
+          <p class="helper-copy">
+            如果你中途发现氛围不对，比如应该用“治愈女声”却选成了“沉稳男声”，先点“停止当前批处理”，改预设后重新生成 Manifest，再继续运行。
+          </p>
+        </section>
+
+        <section class="card info-deck">
+          <div class="card-head">
+            <h2>新手说明与功能概览</h2>
+            <p>把最常见的问题和流程集中放在这里，避免第一次进来不知道从哪下手。</p>
+          </div>
+          <div class="info-grid">
+            <article class="info-tile">
+              <h3>批量输入</h3>
+              <p>当前按文件夹首层视频批量处理，适合抖音下载目录。后续可以再加递归扫描子目录。</p>
+            </article>
+            <article class="info-tile">
+              <h3>配音策略</h3>
+              <p>默认英文 AI 配音保留背景氛围，原人声不作为主音轨。你也可以切到纯 TTS 输出。</p>
+            </article>
+            <article class="info-tile">
+              <h3>遮盖策略</h3>
+              <p>先按底部固定区域处理，支持黑条和模糊。后续再接自动检测字幕位置。</p>
+            </article>
+            <article class="info-tile">
+              <h3>成本控制</h3>
+              <p>优先复用已有字幕、翻译和配音产物，减少重复 API 调用，适合一天上百条视频的场景。</p>
+            </article>
+          </div>
+          <details class="expand">
+            <summary>推荐上手顺序</summary>
+            <ol>
+              <li>先把“处理到哪一步就停止”设成“只提取中文字幕”，抽查 3 到 5 个样片。</li>
+              <li>确认提取结果后，再切到“提取并翻译字幕”检查英文字幕。</li>
+              <li>最后再开启完整处理，批量输出配音和成片。</li>
+              <li>如果 API 成本偏高，再优先补本地转写和 OCR 检测兜底。</li>
+            </ol>
+          </details>
+          <details class="expand">
+            <summary>如果以后要发一个网址给别人直接用</summary>
+            <p>下一步可以把这个浏览器界面保留下来，把后端改成 Web 服务，再把 FFmpeg、任务队列和对象存储搬到云端。这样才是真正的多人共享网页系统。</p>
+          </details>
+        </section>
+
+        <section class="card workflow-card">
+          <div class="card-head">
+            <h2>最终视频预览</h2>
+            <p>处理完成后，这里会直接挂载当前选中任务的成片预览，优先显示英文硬字幕替换版。</p>
+          </div>
+          <div class="single-review-grid">
+            <div class="preview-card">
+              <strong id="resultPreviewTitle">最终成片预览</strong>
+              <video id="resultPreview" controls preload="metadata"></video>
+            </div>
+            <div class="inspect-card">
+              <strong>预览说明</strong>
+              <div id="resultPreviewInfo" class="inspect-output">任务跑完后，这里会显示可预览的最终视频。优先顺序是：硬字幕替换版、英文配音版、软字幕版。</div>
+              <div id="resultPreviewActions" class="result-preview-actions">
+                <div class="artifact-empty">当前还没有可预览的成片。</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card workflow-card">
+          <div class="card-head">
+            <h2>处理步骤看板</h2>
+            <p>这里会显示每个视频当前跑到哪一步，以及已经写出的中间文件，方便你定位是哪一环出了问题。</p>
+          </div>
+          <div id="jobBoard" class="job-board">
+            <div class="empty-state">生成 Manifest 并启动批处理后，这里会显示每个视频的步骤状态。</div>
+          </div>
+        </section>
+
+        <section class="card log-card">
+          <div class="card-head">
+            <h2>运行日志</h2>
+            <p>这里会显示环境状态、任务启动、单个视频输出路径和错误信息。</p>
+          </div>
+          <pre id="logOutput" class="log-output"></pre>
+        </section>
+      </main>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
+
+
+

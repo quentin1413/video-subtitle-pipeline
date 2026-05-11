@@ -1,0 +1,42 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+.conda-env/
+.conda-pkgs/
+.cache/
+.tmp/
+*.egg-info/
+.env.local
+venv/
+dist/
+build/
+output/
+*.log
+
+# Media files (large binaries — not tracked in git)
+video_input/
+video_output/
+voice_samples/
+web_uploads/
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.mp3
+*.wav
+*.flac
+*.m4a
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+
+# Claude Code local settings
+.claude/settings.local.json
